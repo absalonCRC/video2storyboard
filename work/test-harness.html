@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Storyboard tool test</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+    <iframe id="app" src="/outputs/storyboard-tool/index.html" style="width: 1200px; height: 800px"></iframe>
+    <script>
+      const result = document.querySelector("#result");
+      const appFrame = document.querySelector("#app");
+
+      run().catch((error) => {
+        result.textContent = `FAIL ${error.message}`;
+      });
+
+      async function run() {
+        await once(appFrame, "load");
+        await waitFor(() => typeof appFrame.contentWindow.appScenario?.loadFile === "function", 8000);
+        const videoFile = await createSyntheticVideo();
+        const app = appFrame.contentWindow;
+        const scenario = app.appScenario;
+
+        scenario.loadFile(videoFile);
+        await waitFor(() => !app.document.querySelector("#analyzeButton").disabled, 8000);
+        await waitFor(() => !app.document.querySelector("#trimPanel").hidden, 8000);
+
+        app.document.querySelector("#trimStartInput").value = "0.5";
+        scenario.updateTrimFromControl("startInput");
+        app.document.querySelector("#trimEndInput").value = "1.8";
+        scenario.updateTrimFromControl("endInput");
+        await delay(500);
+
+        const trimManifestBeforeAnalyze = scenario.buildManifest().segment;
+        const trimSyncedBeforeAnalyze =
+          trimManifestBeforeAnalyze.start >= 0.49 && trimManifestBeforeAnalyze.end <= 1.81;
+
+        const cancelledRun = scenario.analyzeVideo();
+        scenario.cancelAnalysis();
+        await cancelledRun.catch(() => {});
+        await waitFor(() => {
+          const progress = app.document.querySelector(".progress-wrap");
+          return progress && !progress.classList.contains("is-running");
+        }, 15000);
+        const cancelClearedFrames = app.document.querySelectorAll(".frame-card").length === 0;
+
+        await scenario.analyzeVideo();
+        await waitFor(() => app.document.querySelectorAll(".frame-card").length >= 3, 20000);
+
+        app.document.querySelector(".frame-card").click();
+        await waitFor(() => !app.document.querySelector("#comparisonPanel").hidden, 3000);
+
+        const firstNote = app.document.querySelector(".frame-note");
+        firstNote.value = "Header fades in while the card scales up.";
+        firstNote.dispatchEvent(new Event("input", { bubbles: true }));
+
+        const firstLabel = app.document.querySelector(".frame-label-input");
+        firstLabel.value = "Hero reveal";
+        firstLabel.dispatchEvent(new Event("input", { bubbles: true }));
+
+        app.document.querySelector('.frame-tools button[data-action="toggle-important"]').click();
+
+        let markdown = scenario.buildMarkdown();
+        let manifest = scenario.buildManifest();
+        const markedReady =
+          markdown.includes("Header fades in") && manifest.frames.some((frame) => frame.important);
+
+        const frameTimes = scenario.getFrameTimes();
+        const framesInsideTrim = frameTimes.every((time) => time >= 0.5 && time <= 1.8);
+
+        const frameCountBeforeCapture = app.document.querySelectorAll(".frame-card").length;
+        const markerCount = app.document.querySelectorAll(".trim-range-marker").length;
+        await scenario.captureAtPlayhead();
+        await waitFor(
+          () => app.document.querySelectorAll(".frame-card").length >= frameCountBeforeCapture,
+          3000,
+        );
+
+        const countBeforeRemove = app.document.querySelectorAll(".frame-card").length;
+        app.document.querySelector('.frame-tools button[data-action="remove"]').click();
+        await waitFor(
+          () => app.document.querySelectorAll(".frame-card").length === countBeforeRemove - 1,
+          3000,
+        );
+        scenario.undo();
+        await waitFor(() => app.document.querySelectorAll(".frame-card").length === countBeforeRemove, 3000);
+
+        const checkbox = app.document.querySelector(".frame-select input");
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => !app.document.querySelector("#bulkBar").hidden, 2000);
+        scenario.bulkMarkImportant(true);
+        await waitFor(() => app.document.querySelectorAll(".frame-card.important").length >= 1, 2000);
+
+        app.document.querySelector("#filterImportantButton").click();
+        await waitFor(() => app.document.querySelectorAll(".frame-card").length >= 1, 2000);
+        app.document.querySelector("#filterImportantButton").click();
+
+        const themeBefore = scenario.getTheme();
+        const themeAfter = scenario.toggleTheme();
+        const themeToggled = themeBefore !== themeAfter;
+
+        const session = scenario.buildSessionDocument();
+        const sessionRoundTrip = session.frames.length >= 3 && session.version === 1;
+
+        const mismatchedSession = structuredClone(session);
+        mismatchedSession.segment.start = 0;
+        mismatchedSession.segment.end = scenario.getState().duration;
+        await scenario.applySessionDocument(mismatchedSession);
+        const mismatchImportOk =
+          Number(app.document.querySelector("#trimStartInput").value) === 0 &&
+          Number(app.document.querySelector("#trimEndInput").value) > 2;
+
+        const sessionFile = new File([JSON.stringify(session)], "round-trip-session.json", {
+          type: "application/json",
+        });
+        await scenario.importSessionFile(sessionFile);
+        await waitFor(() => app.document.querySelectorAll(".frame-card").length >= 3, 5000);
+        const sessionImportReady = scenario.buildManifest().frames.length >= 3;
+
+        app.document.querySelector("#fullRangeButton").click();
+        await delay(100);
+        const fullRangeManifest = scenario.buildManifest().segment;
+        const fullRangeSync = fullRangeManifest.start === 0 && fullRangeManifest.end > 2;
+
+        const htmlReport = scenario.buildHtmlReport();
+        const htmlReady = htmlReport.includes("video2storyboard report");
+        const xssReport = scenario.buildHtmlReport([
+          {
+            src: 'data:image/jpeg;base64,abc" onerror="alert(1)',
+            indexLabel: "Unsafe",
+            label: "0:00",
+            change: 1,
+            important: false,
+            note: "note",
+            tags: [],
+          },
+        ]);
+        const htmlSafe = !xssReport.includes('onerror="alert(1)"');
+
+        const frameCount = app.document.querySelectorAll(".frame-card").length;
+        const downloadEnabled = !app.document.querySelector("#downloadButton").disabled;
+        const markdownEnabled = !app.document.querySelector("#markdownButton").disabled;
+        const jsonEnabled = !app.document.querySelector("#jsonButton").disabled;
+        const htmlEnabled = !app.document.querySelector("#htmlButton").disabled;
+        const zipEnabled = !app.document.querySelector("#zipButton").disabled;
+        const comparisonVisible = !app.document.querySelector("#comparisonPanel").hidden;
+        markdown = scenario.buildMarkdown();
+        manifest = scenario.buildManifest();
+        const zip = scenario.createZip([{ name: "test.txt", bytes: new TextEncoder().encode("ok") }]);
+        await scenario.downloadStoryboard();
+        const exportCanvas = app.document.querySelector("#exportCanvas");
+        const exportReady = exportCanvas.width === 1920 && exportCanvas.height > 0;
+        const undoRestored = app.document.querySelectorAll(".frame-card").length === countBeforeRemove;
+        const caps = scenario.getCapabilities();
+        const capsReady = typeof caps.worker === "boolean" && typeof caps.clipboardImage === "boolean";
+
+        const compareSlider = app.document.querySelector("#compareSlider");
+        compareSlider.value = "75";
+        compareSlider.dispatchEvent(new Event("input", { bubbles: true }));
+        const sliderReady = compareSlider.value === "75";
+
+        const checks = {
+          frameCount: frameCount >= 3,
+          downloadEnabled,
+          markdownEnabled,
+          jsonEnabled,
+          htmlEnabled,
+          zipEnabled,
+          comparisonVisible,
+          exportReady,
+          framesInsideTrim,
+          markerCount: markerCount >= 3,
+          markedReady,
+          zip: zip.size > 100,
+          undoRestored,
+          sessionRoundTrip,
+          sessionImportReady,
+          mismatchImportOk,
+          fullRangeSync,
+          trimSyncedBeforeAnalyze,
+          cancelClearedFrames,
+          htmlReady,
+          htmlSafe,
+          themeToggled,
+          capsReady,
+          sliderReady,
+        };
+
+        const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+        result.textContent = failed.length
+          ? `FAIL ${failed.join(", ")}`
+          : `PASS frames=${frameCount} export=${exportCanvas.width}x${exportCanvas.height} markers=${markerCount}`;
+      }
+
+      async function createSyntheticVideo() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 320;
+        canvas.height = 180;
+        const context = canvas.getContext("2d");
+        const stream = canvas.captureStream(12);
+        const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+        const chunks = [];
+
+        recorder.ondataavailable = (event) => {
+          if (event.data.size) chunks.push(event.data);
+        };
+
+        recorder.start();
+
+        for (let frame = 0; frame < 30; frame += 1) {
+          context.fillStyle = frame < 10 ? "#0f766e" : frame < 20 ? "#171a18" : "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = frame < 20 ? "#ffffff" : "#0f766e";
+          context.fillRect(20 + frame * 8, 55, 70, 70);
+          await delay(84);
+        }
+
+        recorder.stop();
+        await once(recorder, "stop");
+
+        return new File([new Blob(chunks, { type: "video/webm" })], "synthetic-animation.webm", {
+          type: "video/webm",
+        });
+      }
+
+      function once(target, eventName) {
+        return new Promise((resolve) => target.addEventListener(eventName, resolve, { once: true }));
+      }
+
+      function delay(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function waitFor(predicate, timeout = 20000) {
+        const startedAt = Date.now();
+        return new Promise((resolve, reject) => {
+          const tick = () => {
+            if (predicate()) {
+              resolve();
+              return;
+            }
+
+            if (Date.now() - startedAt > timeout) {
+              reject(new Error("timeout"));
+              return;
+            }
+
+            requestAnimationFrame(tick);
+          };
+
+          tick();
+        });
+      }
+    </script>
+  </body>
+</html>

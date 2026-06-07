@@ -1,0 +1,29 @@
+{
+  "name": "video2storyboard",
+  "version": "1.0.0",
+  "description": "Browser-based tool to turn screen recordings into editable storyboards for animation reproduction.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4174",
+    "test": "node work/unit-tests.mjs && node work/run-browser-test.mjs",
+    "test:unit": "node work/unit-tests.mjs",
+    "test:browser": "node work/run-browser-test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/absalonCRC/video2storyboard.git"
+  },
+  "keywords": [
+    "storyboard",
+    "video",
+    "screen-recording",
+    "animation",
+    "browser",
+    "vanilla-js"
+  ]
+}

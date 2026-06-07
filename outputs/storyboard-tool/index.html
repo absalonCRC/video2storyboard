@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' https://fonts.bunny.net; font-src 'self' https://fonts.bunny.net; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="Turn a screen recording into an editable storyboard in the browser. Trim, analyze, annotate, and export locally."
+    />
+    <title>video2storyboard</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Crect x='7' y='9' width='8' height='6' rx='1.5' fill='%23fff' opacity='.92'/%3E%3Crect x='17' y='9' width='8' height='6' rx='1.5' fill='%23fff' opacity='.55'/%3E%3Crect x='7' y='17' width='8' height='6' rx='1.5' fill='%23fff' opacity='.55'/%3E%3Crect x='17' y='17' width='8' height='6' rx='1.5' fill='%23fff' opacity='.92'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.bunny.net" crossorigin />
+    <link
+      href="https://fonts.bunny.net/css?family=outfit:500,600,700|jetbrains-mono:500"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css?v=7" />
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to workspace</a>
+    <main class="shell">
+      <section class="intro" aria-labelledby="page-title">
+        <div class="intro-lead">
+          <h1 id="page-title">video2storyboard</h1>
+          <button
+            id="themeToggle"
+            type="button"
+            class="theme-toggle"
+            role="switch"
+            aria-checked="false"
+            aria-label="Switch to dark mode"
+          >
+            <span class="theme-toggle-track" aria-hidden="true">
+              <svg class="theme-toggle-icon theme-toggle-icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <svg class="theme-toggle-icon theme-toggle-icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="theme-toggle-thumb">
+                <svg class="theme-toggle-thumb-icon theme-toggle-thumb-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <svg class="theme-toggle-thumb-icon theme-toggle-thumb-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section class="workspace" id="workspace" aria-label="Storyboard workspace">
+        <div class="left-pane">
+          <section class="workflow-block" aria-label="Video source">
+            <header class="block-header">
+              <span class="block-header-mark" aria-hidden="true"></span>
+              <h2 class="block-title">Source</h2>
+            </header>
+
+            <div class="source-card" id="sourceCard">
+              <button type="button" class="source-clear" id="clearSourceButton" aria-label="Remove video" hidden>
+                ×
+              </button>
+              <label class="drop-zone" id="dropZone">
+                <input id="fileInput" type="file" accept="video/*" />
+                <span class="drop-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M14 4v14M14 4l-5 5M14 4l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    <path d="M5 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span class="drop-kicker">Source video</span>
+                <strong>Drop a file or choose one</strong>
+                <small>MP4, MOV, WebM, or any format your browser can read.</small>
+              </label>
+
+              <video id="previewVideo" class="preview-video" controls playsinline hidden></video>
+
+              <div class="trim-panel" id="trimPanel" aria-label="Segment to analyze" hidden>
+                <div class="panel-title">
+                  <strong>Timeline</strong>
+                </div>
+
+                <div class="trim-range" id="trimRange" aria-label="Segment selection">
+                  <div class="trim-range-track" id="trimRangeTrack">
+                    <span class="trim-range-fill" id="trimWindow"></span>
+                    <div class="trim-markers" id="trimMarkers" aria-hidden="true"></div>
+                    <div
+                      class="trim-range-thumb trim-range-thumb-start"
+                      id="trimStartThumb"
+                      tabindex="0"
+                      aria-label="Start"
+                      role="slider"
+                      aria-valuemin="0"
+                      aria-valuemax="0"
+                      aria-valuenow="0"
+                    ></div>
+                    <div
+                      class="trim-range-thumb trim-range-thumb-end"
+                      id="trimEndThumb"
+                      tabindex="0"
+                      aria-label="End"
+                      role="slider"
+                      aria-valuemin="0"
+                      aria-valuemax="0"
+                      aria-valuenow="0"
+                    ></div>
+                  </div>
+                </div>
+
+                <div class="trim-fields">
+                  <label>
+                    <span>Start (s)</span>
+                    <input id="trimStartInput" type="number" min="0" step="0.01" value="0" />
+                  </label>
+                  <label>
+                    <span>End (s)</span>
+                    <input id="trimEndInput" type="number" min="0" step="0.01" value="0" />
+                  </label>
+                </div>
+
+                <div class="trim-actions">
+                  <button id="playSelectionButton" type="button">Play segment</button>
+                  <button id="fullRangeButton" type="button">Full video</button>
+                  <button id="captureFrameButton" type="button" disabled>Capture</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="workflow-block" aria-label="Analysis settings">
+            <header class="block-header">
+              <span class="block-header-mark" aria-hidden="true"></span>
+              <h2 class="block-title">Analysis</h2>
+            </header>
+
+            <div class="controls">
+              <div class="preset-group" id="presetGroup" role="group" aria-label="Presets"></div>
+
+              <label class="range-field">
+                <span class="range-field-head">
+                  <span>Change sensitivity</span>
+                  <output id="sensitivityValue">14</output>
+                </span>
+                <input id="sensitivityInput" type="range" min="4" max="40" step="1" value="14" />
+              </label>
+
+              <label class="range-field">
+                <span class="range-field-head">
+                  <span>Samples per second</span>
+                  <output id="sampleRateValue">8</output>
+                </span>
+                <input id="sampleRateInput" type="range" min="2" max="16" step="1" value="8" />
+              </label>
+
+              <label class="toggle-field">
+                <input id="adaptiveSamplingInput" type="checkbox" />
+                <span>Adaptive sampling (denser near big changes)</span>
+              </label>
+
+              <div class="field-grid">
+                <label>
+                  <span>Regular interval (s)</span>
+                  <input id="regularInput" type="number" min="0.25" max="10" step="0.25" value="1" />
+                </label>
+                <label>
+                  <span>Max frames</span>
+                  <input id="maxFramesInput" type="number" min="8" max="240" step="1" value="120" />
+                </label>
+                <label>
+                  <span>PNG columns</span>
+                  <input id="columnsInput" type="number" min="2" max="8" step="1" value="4" />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section class="workflow-block" aria-label="Analysis and export">
+            <header class="block-header">
+              <span class="block-header-mark" aria-hidden="true"></span>
+              <h2 class="block-title">Export</h2>
+            </header>
+
+            <div class="actions">
+              <div class="action-row analyze-row">
+                <button id="analyzeButton" class="primary analyze-cta" type="button" disabled>Analyze</button>
+                <button id="cancelAnalysisButton" class="ghost" type="button" hidden>Cancel</button>
+              </div>
+              <output id="estimateLabel" class="estimate-label">-</output>
+
+              <div class="action-row">
+                <button id="undoButton" type="button" disabled>Undo</button>
+                <button id="redoButton" type="button" disabled>Redo</button>
+              </div>
+
+              <div class="export-group" role="group" aria-label="Downloads">
+                <button id="downloadButton" class="secondary" type="button" disabled>PNG</button>
+                <button id="markdownButton" class="secondary" type="button" disabled>MD</button>
+                <button id="jsonButton" class="secondary" type="button" disabled>JSON</button>
+                <button id="htmlButton" class="secondary" type="button" disabled>HTML</button>
+                <button id="zipButton" class="secondary" type="button" disabled>ZIP</button>
+              </div>
+
+              <div class="action-row">
+                <button id="sessionExportButton" class="secondary" type="button" disabled>Session</button>
+                <button id="sessionImportButton" class="secondary" type="button">Import session</button>
+                <input id="sessionImportInput" type="file" accept="application/json,.json" hidden />
+              </div>
+
+              <button id="collapseButton" class="ghost" type="button" disabled>Group similar frames</button>
+              <button id="resetButton" class="ghost" type="button">Reset</button>
+            </div>
+
+            <div class="progress-wrap" hidden>
+              <div class="progress-track">
+                <progress id="progressBar" max="100" value="0"></progress>
+              </div>
+              <span id="progressText">0%</span>
+            </div>
+          </section>
+        </div>
+
+        <div class="right-pane">
+          <div class="storyboard-head">
+            <div class="storyboard-head-main">
+              <h2 class="block-title">Storyboard</h2>
+              <button id="filterImportantButton" type="button" class="filter-chip" disabled>Important only</button>
+            </div>
+            <div class="storyboard-stats">
+              <span id="selectionLabel">segment --:--</span>
+              <label class="grid-zoom-control">
+                <span>Zoom</span>
+                <input id="gridZoomInput" type="range" min="100" max="320" step="10" value="180" aria-label="Grid zoom" />
+              </label>
+            </div>
+          </div>
+
+          <div id="bulkBar" class="bulk-bar" hidden>
+            <span id="bulkSelectionCount">0 selected</span>
+            <button id="bulkMarkButton" type="button">Mark important</button>
+            <button id="bulkUnmarkButton" type="button">Unmark</button>
+            <button id="bulkDeleteButton" type="button">Delete</button>
+            <button id="exportSelectedButton" type="button" disabled>Export selected</button>
+            <button id="bulkClearButton" type="button">Clear</button>
+          </div>
+
+          <div id="emptyState" class="empty-state">
+            <div class="empty-state-icon" aria-hidden="true">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="6" y="10" width="14" height="11" rx="2" stroke="currentColor" stroke-width="2" />
+                <rect x="28" y="10" width="14" height="11" rx="2" stroke="currentColor" stroke-width="2" opacity="0.45" />
+                <rect x="6" y="27" width="14" height="11" rx="2" stroke="currentColor" stroke-width="2" opacity="0.45" />
+                <rect x="28" y="27" width="14" height="11" rx="2" stroke="currentColor" stroke-width="2" />
+              </svg>
+            </div>
+            <strong>Frames will appear here after analysis.</strong>
+            <span>Drop a video on the left, adjust the segment, then run Analyze.</span>
+          </div>
+
+          <div id="comparisonPanel" class="comparison-panel" hidden>
+            <div class="comparison-title">
+              <strong>Frame comparison</strong>
+              <span id="comparisonLabel">Select a frame</span>
+            </div>
+            <label class="compare-slider-control">
+              <span>Before / after</span>
+              <input id="compareSlider" type="range" min="0" max="100" value="50" aria-label="Comparison slider" />
+            </label>
+            <figure class="compare-stack">
+              <img id="compareBefore" alt="Previous selected frame" />
+              <img id="compareAfter" alt="Current selected frame" />
+              <figcaption>
+                <span id="compareBeforeLabel">Previous</span>
+                <span id="compareAfterLabel">Current</span>
+              </figcaption>
+            </figure>
+          </div>
+
+          <div id="framesGrid" class="frames-grid" aria-label="Extracted frames"></div>
+
+          <p id="keyboardHint" class="keyboard-hint">C capture · ←→ navigate · I important · ⌘Z undo</p>
+        </div>
+      </section>
+    </main>
+
+    <canvas id="workCanvas" hidden></canvas>
+    <canvas id="diffCanvas" hidden></canvas>
+    <canvas id="exportCanvas" hidden></canvas>
+    <script type="module" src="./js/main.js?v=7"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+export const state = {
+  file: null,
+  objectUrl: null,
+  frames: [],
+  videoWidth: 0,
+  videoHeight: 0,
+  duration: 0,
+  trimStart: 0,
+  trimEnd: 0,
+  isAnalyzing: false,
+  analysisAbortRequested: false,
+  isPlayingSelection: false,
+  selectedFrameId: null,
+  selectedFrameIds: new Set(),
+  filterImportant: false,
+  exportSelectedOnly: false,
+  adaptiveSampling: false,
+};
